@@ -1,174 +1,204 @@
 from flask import Flask, render_template, request, redirect, url_for, session
-from flask_sqlalchemy import SQLAlchemy
-from flask_ngrok import run_with_ngrok
+import sqlite3
 from datetime import datetime
 
 app = Flask(__name__)
-run_with_ngrok(app)
-app.secret_key = "textbook_platform_2026_final"
+app.secret_key = 'xunhuan_2025_secret_key'
 
-# 数据库连接（已修复）
-app.config['SQLALCHEMY_DATABASE_URI'] = (
-    "mssql+pyodbc://@localhost/textbook_platform"
-    "?driver=ODBC Driver 17 for SQL Server"
-    "&Trusted_Connection=yes"
-)
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-db = SQLAlchemy(app)
+# 数据库连接
+def get_db_connection():
+    conn = sqlite3.connect('xunhuan.db')
+    conn.row_factory = sqlite3.Row
+    return conn
 
-# ===================== 数据表模型 =====================
-class User(db.Model):
-    __tablename__ = "users"
-    id = db.Column(db.Integer, primary_key=True)
-    student_id = db.Column(db.String(20), unique=True, nullable=False)
-    password = db.Column(db.String(100), nullable=False)
-    nickname = db.Column(db.String(50))
-    create_time = db.Column(db.DateTime, default=datetime.now)
+# 初始化所有表
+def init_db():
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
-class Textbook(db.Model):
-    __tablename__ = "textbook"
-    id = db.Column(db.Integer, primary_key=True)
-    seller_id = db.Column(db.Integer, nullable=False)
-    title = db.Column(db.String(100), nullable=False)
-    author = db.Column(db.String(50))
-    publisher = db.Column(db.String(50))
-    price = db.Column(db.Numeric(10,2), nullable=False)
-    book_condition = db.Column(db.String(20))
-    cover_url = db.Column(db.String(255))
-    status = db.Column(db.Integer, default=1)
-    borrower_id = db.Column(db.Integer, nullable=True)
-    create_time = db.Column(db.DateTime, default=datetime.now)
+    # 教材表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS textbooks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            author TEXT,
+            publisher TEXT,
+            condition TEXT NOT NULL,
+            price REAL,
+            user_id INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
 
-# ===================== 主页 =====================
+    # 用户表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            password TEXT NOT NULL,
+            contact TEXT
+        )
+    ''')
+
+    # 标注表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS annotations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            textbook_id INTEGER NOT NULL,
+            chapter TEXT NOT NULL,
+            page INTEGER NOT NULL,
+            content TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (textbook_id) REFERENCES textbooks (id),
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    ''')
+
+    # 交易表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            textbook_id INTEGER NOT NULL,
+            buyer_id INTEGER NOT NULL,
+            seller_id INTEGER NOT NULL,
+            transaction_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (textbook_id) REFERENCES textbooks (id),
+            FOREIGN KEY (buyer_id) REFERENCES users (id),
+            FOREIGN KEY (seller_id) REFERENCES users (id)
+        )
+    ''')
+
+    conn.commit()
+    conn.close()
+
+# 项目启动时自动建表
+with app.app_context():
+    init_db()
+
+# ------------------- 路由 -------------------
+# 首页
 @app.route('/')
 def index():
-    return render_template('index.html')
+    conn = get_db_connection()
+    textbooks = conn.execute('SELECT * FROM textbooks').fetchall()
+    conn.close()
+    return render_template('index.html', textbooks=textbooks)
 
-# ===================== 登录 =====================
-@app.route('/login', methods=['GET','POST'])
-def login():
-    if request.method == 'POST':
-        sid = request.form['student_id']
-        pwd = request.form['password']
-        user = User.query.filter_by(student_id=sid, password=pwd).first()
-        if user:
-            session['uid'] = user.id
-            session['nickname'] = user.nickname
-            return redirect('/dashboard')
-        return "账号或密码错误"
-    return render_template('login.html')
-
-# ===================== 注册 =====================
+# 用户注册
 @app.route('/register', methods=['GET','POST'])
 def register():
     if request.method == 'POST':
-        u = User(
-            student_id=request.form['student_id'],
-            password=request.form['password'],
-            nickname=request.form['nickname']
-        )
-        db.session.add(u)
-        db.session.commit()
-        return redirect('/login')
+        student_id = request.form['student_id']
+        name = request.form['name']
+        password = request.form['password']
+        contact = request.form['contact']
+
+        conn = get_db_connection()
+        try:
+            conn.execute('INSERT INTO users (student_id,name,password,contact) VALUES (?,?,?,?)',
+                         (student_id,name,password,contact))
+            conn.commit()
+        except:
+            conn.close()
+            return "学号已注册！"
+        conn.close()
+        return redirect(url_for('login'))
     return render_template('register.html')
 
-# ===================== 个人中心 =====================
-@app.route('/dashboard')
-def dashboard():
-    uid = session.get('uid')
-    if not uid:
-        return redirect('/login')
-    u = User.query.get(uid)
-    publish = Textbook.query.filter_by(seller_id=uid).count()
-    borrow = Textbook.query.filter_by(borrower_id=uid, status=2).count()
-    my_borrow = Textbook.query.filter_by(borrower_id=uid, status=2).all()
-    return render_template('dashboard.html', user=u, publish=publish, borrow=borrow, my_borrow=my_borrow)
+# 用户登录
+@app.route('/login', methods=['GET','POST'])
+def login():
+    if request.method == 'POST':
+        student_id = request.form['student_id']
+        password = request.form['password']
 
-# ===================== 退出登录 =====================
+        conn = get_db_connection()
+        user = conn.execute('SELECT * FROM users WHERE student_id=? AND password=?',
+                           (student_id,password)).fetchone()
+        conn.close()
+
+        if user:
+            session['user_id'] = user['id']
+            session['user_name'] = user['name']
+            return redirect('/')
+        else:
+            return "账号或密码错误"
+    return render_template('login.html')
+
+# 退出登录
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect('/')
 
-# ===================== 发布者中心 =====================
-@app.route('/seller')
-def seller():
-    if not session.get('uid'):
-        return redirect('/login')
-    books = Textbook.query.all()
-    return render_template('seller.html', books=books)
+# 发布教材
+@app.route('/add_book', methods=['GET','POST'])
+def add_book():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
 
-# ===================== 发布教材 =====================
-@app.route('/publish', methods=['GET','POST'])
-def publish():
-    if not session.get('uid'):
-        return redirect('/login')
     if request.method == 'POST':
-        b = Textbook(
-            seller_id=session['uid'],
-            title=request.form['title'],
-            author=request.form['author'],
-            publisher=request.form['publisher'],
-            price=request.form['price'],
-            book_condition=request.form['condition'],
-            cover_url="https://picsum.photos/200/280"
-        )
-        db.session.add(b)
-        db.session.commit()
-        return redirect('/seller')
-    return render_template('publish.html')
+        name = request.form['name']
+        author = request.form['author']
+        publisher = request.form['publisher']
+        condition = request.form['condition']
+        price = request.form['price']
+        user_id = session['user_id']
 
-# ===================== 借阅者页面 =====================
-@app.route('/borrower')
-def borrower():
-    search = request.args.get('search','')
-    if search:
-        books = Textbook.query.filter(Textbook.title.contains(search)).all()
-    else:
-        books = Textbook.query.all()
-    groups = {}
-    for b in books:
-        key = f"{b.title}|{b.author}"
-        if key not in groups:
-            groups[key] = []
-        groups[key].append(b)
-    return render_template('borrower.html', groups=groups.values(), search=search)
+        conn = get_db_connection()
+        conn.execute('INSERT INTO textbooks (name,author,publisher,condition,price,user_id) VALUES (?,?,?,?,?,?)',
+                     (name,author,publisher,condition,price,user_id))
+        conn.commit()
+        conn.close()
+        return redirect('/')
+    return render_template('add_book.html')
 
-# ===================== 书籍详情 =====================
-@app.route('/book/<int:book_id>')
-def book_detail(book_id):
-    book = Textbook.query.get_or_404(book_id)
-    seller = User.query.get(book.seller_id)
-    return render_template('detail.html', book=book, seller=seller.nickname if seller else "未知发布者")
+# 查看教材详情
+@app.route('/book/<int:id>')
+def book_detail(id):
+    conn = get_db_connection()
+    book = conn.execute('SELECT * FROM textbooks WHERE id=?', (id,)).fetchone()
+    annotations = conn.execute('SELECT * FROM annotations WHERE textbook_id=?', (id,)).fetchall()
+    conn.close()
+    return render_template('book_detail.html', book=book, annotations=annotations)
 
-# ===================== 借阅书籍 =====================
-@app.route('/borrow/<int:book_id>')
-def borrow(book_id):
-    if not session.get('uid'):
-        return redirect('/login')
-    b = Textbook.query.get_or_404(book_id)
-    b.status = 2
-    b.borrower_id = session['uid']
-    db.session.commit()
-    return redirect('/borrower')
+# 添加标注
+@app.route('/add_annotation/<int:book_id>', methods=['POST'])
+def add_annotation(book_id):
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
 
-# ===================== 归还书籍 =====================
-@app.route('/return/<int:book_id>')
-def return_book(book_id):
-    b = Textbook.query.get_or_404(book_id)
-    b.status = 1
-    b.borrower_id = None
-    db.session.commit()
-    return redirect('/dashboard')
+    chapter = request.form['chapter']
+    page = request.form['page']
+    content = request.form['content']
+    user_id = session['user_id']
 
-# ===================== 购买书籍 =====================
+    conn = get_db_connection()
+    conn.execute('INSERT INTO annotations (textbook_id,chapter,page,content,user_id) VALUES (?,?,?,?,?)',
+                 (book_id,chapter,page,content,user_id))
+    conn.commit()
+    conn.close()
+    return redirect(f'/book/{book_id}')
+
+# 购买教材（创建交易）
 @app.route('/buy/<int:book_id>')
-def buy(book_id):
-    b = Textbook.query.get_or_404(book_id)
-    db.session.delete(b)
-    db.session.commit()
-    return redirect('/borrower')
+def buy_book(book_id):
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
 
-# ===================== 启动上线 =====================
+    conn = get_db_connection()
+    book = conn.execute('SELECT user_id FROM textbooks WHERE id=?', (book_id,)).fetchone()
+    seller_id = book['user_id']
+    buyer_id = session['user_id']
+
+    conn.execute('INSERT INTO transactions (textbook_id,buyer_id,seller_id) VALUES (?,?,?)',
+                 (book_id,buyer_id,seller_id))
+    conn.commit()
+    conn.close()
+    return "交易成功！"
+
+# 启动
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=5000, debug=True)
