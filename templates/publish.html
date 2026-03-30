@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>发布教材</title>
+    <style>
+        *{font-family:Microsoft YaHei}
+        body{background:#f2f5f9;display:flex;justify-content:center;padding-top:40px}
+        .box{background:white;padding:40px;border-radius:16px;width:400px}
+        input{width:100%;padding:12px;margin:10px 0;border:1px solid #ddd;border-radius:8px}
+        button{width:100%;padding:12px;background:#4e8cff;color:white;border:none;border-radius:8px;margin-top:10px}
+        .back{display:inline-block;margin-bottom:15px;color:#4e8cff;text-decoration:none}
+    </style>
+</head>
+<body>
+    <div class="box">
+        <!-- ✅ 这里加了返回 -->
+        <a href="/seller" class="back">← 返回上一页</a>
+        <h2>发布教材</h2>
+        <form method="post">
+            <input name="title" placeholder="书名" required>
+            <input name="author" placeholder="作者">
+            <input name="publisher" placeholder="出版社">
+            <input name="price" placeholder="价格" required>
+            <input name="condition" placeholder="书籍状况">
+            <button type="submit">发布</button>
+        </form>
+    </div>
+</body>
+</html>

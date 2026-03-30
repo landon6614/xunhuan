@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>书籍详情</title>
+    <style>
+        *{font-family:Microsoft YaHei}
+        body{background:#f2f5f9;padding:40px}
+        .card{background:white;padding:30px;border-radius:16px;max-width:600px}
+        .back{display:inline-block;margin-bottom:15px;color:#4e8cff;text-decoration:none}
+        .btn{display:inline-block;margin:10px 5px 0 0;padding:12px 24px;border-radius:10px;color:white;text-decoration:none}
+        .borrow{background:#4e8cff}
+        .buy{background:#36d399}
+    </style>
+</head>
+<body>
+    <!-- ✅ 这里加了返回 -->
+    <a href="/borrower" class="back">← 返回上一页</a>
+
+    <div class="card">
+        <h1>{{book.title}}</h1>
+        <p>作者：{{book.author}}</p>
+        <p>出版社：{{book.publisher}}</p>
+        <p>价格：{{book.price}} 元</p>
+        <p>发布者：{{seller}}</p>
+        <p style="color:red">状态：{{ "可借阅" if book.status==1 else "已借阅" }}</p>
+        {% if book.status==1 %}
+        <a href="/borrow/{{book.id}}" class="btn borrow">借阅</a>
+        {% endif %}
+        <a href="/buy/{{book.id}}" class="btn buy">购买</a>
+    </div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>发布中心</title>
+    <style>
+        *{font-family:Microsoft YaHei}
+        body{background:#f2f5f9;padding:40px}
+        .btn{background:#4e8cff;color:white;padding:10px 20px;border-radius:8px;text-decoration:none;margin-right:10px}
+        .back{background:#67c23a}
+        .item{background:white;padding:20px;margin:10px 0;border-radius:12px}
+    </style>
+</head>
+<body>
+    <h2>📕 发布中心</h2>
+
+    <!-- ✅ 这里加了返回按钮 -->
+    <a href="/" class="btn back">← 返回主界面</a>
+    <a href="/publish" class="btn">发布教材</a>
+
+    <div style="margin-top:20px">
+        {% for b in books %}
+        <div class="item">
+            {{b.title}} | {{b.price}}元 | {{ "可借" if b.status==1 else "已借阅" }}
+        </div>
+        {% endfor %}
+    </div>
+</body>
+</html>
